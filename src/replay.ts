@@ -5,7 +5,7 @@ import { decoder, gameMode, type Value } from './decode.ts';
 import type { Camp, Death, Fort, Game, Objective, Player, XpSample } from '../public/types.ts';
 
 // Bump when the record shape changes: the next run then re-reads every replay.
-export const PARSER_VERSION = 4;
+export const PARSER_VERSION = 5;
 
 type Struct = { [tag: number]: any };
 
@@ -65,6 +65,7 @@ export function parseReplay(path: string): Game {
   const deaths: Death[] = [];
   const forts: Fort[] = [];
   const objectives: Objective[] = [];
+  const globes: number[][] = [[], []];
   const xp: XpSample[][] = [[], []];
   const townTeam = new Map<number, number>();
   let mapSize: [number, number] = [0, 0];
@@ -99,6 +100,11 @@ export function parseReplay(path: string): Game {
           time, team: who.player.team, hero: who.player.hero, toon: who.player.toon,
           x: Math.round(fixed.PositionX / 4096), y: Math.round(fixed.PositionY / 4096),
         } as Death);
+      } else if (name === 'RegenGlobePickedUp' && who) {
+        const minute = Math.max(0, Math.floor(time / 60));
+        const counts = globes[who.player.team];
+        while (counts.length <= minute) counts.push(0);
+        counts[minute]++;
       } else if (name === 'GameStart') {
         mapSize = [fixed.MapSizeX / 4096, fixed.MapSizeY / 4096];
       } else if (name === 'JungleCampCapture') {
@@ -156,7 +162,7 @@ export function parseReplay(path: string): Game {
   });
 
   return {
-    mapSize, teams, camps, deaths, forts, objectives, xp,
+    mapSize, teams, camps, deaths, forts, objectives, xp, globes,
     date: Math.round(details[5] / 10000 - 11644473600000),
     map: text(details[1]),
     mode: gameMode(archive.read('replay.initData')),

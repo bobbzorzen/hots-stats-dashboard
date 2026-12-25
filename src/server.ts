@@ -13,7 +13,7 @@ import type { Game, MyGame } from '../public/types.ts';
 const { port } = loadConfig();
 const db = openDb();
 
-// Only send what the dashboard uses: stats and talents for your own hero.
+// Only send what the dashboard uses: your own stats and talents, and others' healing.
 function games(): MyGame[] {
   const rows = db.prepare('SELECT account, game FROM replays WHERE game IS NOT NULL AND version = ?').all(PARSER_VERSION);
   const unique = new Map<string, MyGame>();
@@ -21,7 +21,7 @@ function games(): MyGame[] {
     const account = row.account as string;
     const game = JSON.parse(row.game as string) as Game;
     if (!game.players.some((p) => p.toon === account)) continue;
-    game.players = game.players.map((p) => (p.toon === account ? p : { ...p, stats: {}, talents: [] }));
+    game.players = game.players.map((p) => (p.toon === account ? p : { ...p, stats: { Healing: p.stats.Healing ?? 0 }, talents: [] }));
     // Mark your own deaths, and leave other players' account handles out of the death list.
     game.deaths = game.deaths.map((d) => {
       // The dashboard does not use the victim's hero.

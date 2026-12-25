@@ -1,0 +1,170 @@
+// Healing and sustain. Replays only give healing as a total for the whole game,
+// so anything about timing comes from globe pickups, deaths and game length.
+import { countRole } from './extras.ts';
+import { roleOf } from './roles.ts';
+import { group, winRate, type Bucket, type Row } from './stats.ts';
+import type { View } from './tabs.ts';
+import { bars, card, el, lines, number, percent, table, tiles } from './ui.ts';
+
+const sum = (rows: Row[], value: (r: Row) => number) => rows.reduce((t, r) => t + value(r), 0);
+const mean = (rows: Row[], value: (r: Row) => number) => (rows.length ? sum(rows, value) / rows.length : 0);
+const minutes = (r: Row) => Math.max(1, r.game.duration / 60);
+const team = (r: Row, name: string) => r.game.teams[r.me.team][name] ?? 0;
+const enemy = (r: Row, name: string) => r.game.teams[1 - r.me.team][name] ?? 0;
+const healers = (players: { hero: string }[]) => players.filter((p) => roleOf(p.hero) === 'Healer').length;
+const mine = (r: Row) => [r.me, ...r.allies];
+const perMinute = (rows: Row[], value: (r: Row) => number) => sum(rows, value) / Math.max(1, sum(rows, minutes));
+const inOrder = (buckets: Bucket[]) => buckets.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+
+const LENGTHS = [['<12m', 0, 12], ['12-15', 12, 15], ['15-18', 15, 18], ['18-21', 18, 21], ['21-24', 21, 24], ['24-27', 24, 27], ['27m+', 27, 999]] as const;
+const byLength = (rows: Row[]) => LENGTHS.map(([, low, high]) => rows.filter((r) => r.game.duration >= low * 60 && r.game.duration < high * 60));
+const MINUTES = Array.from({ length: 25 }, (_, i) => i);
+const TEAM_SIZES = [['no healer', 0], ['one healer', 1], ['two or more', 2]] as const;
+const healerGroup = (rows: Row[], size: number) => rows.filter((r) => Math.min(2, healers(mine(r))) === size);
+
+function healingLead(r: Row): string | null {
+  const theirs = enemy(r, 'Healing');
+  const ours = team(r, 'Healing');
+  if (!ours && !theirs) return null;
+  const ratio = ours / Math.max(1, theirs);
+  if (ratio < 0.67) return '1. far less than enemy';
+  if (ratio < 0.9) return '2. less than enemy';
+  if (ratio <= 1.1) return '3. about the same';
+  if (ratio <= 1.5) return '4. more than enemy';
+  return '5. far more than enemy';
+}
+
+// The healer heroes on one side, with how much they healed.
+function healerHeroes(rows: Row[], side: (r: Row) => Row['allies'], minGames: number): string[][] {
+  const found = new Map<string, { games: number; wins: number; healing: number; minutes: number }>();
+  for (const r of rows) {
+    for (const p of side(r)) {
+      if (roleOf(p.hero) !== 'Healer') continue;
+      const h = found.get(p.hero) ?? { games: 0, wins: 0, healing: 0, minutes: 0 };
+      h.games++;
+      h.wins += r.me.won ? 1 : 0;
+      h.healing += p.stats.Healing ?? 0;
+      h.minutes += minutes(r);
+      found.set(p.hero, h);
+    }
+  }
+  return [...found].filter(([, h]) => h.games >= minGames).sort((a, b) => b[1].games - a[1].games)
+    .map(([hero, h]) => [hero, String(h.games), percent(h.wins / h.games), number(h.healing / h.games), number(h.healing / h.minutes)]);
+}
+
+function ownHealing(rows: Row[], minGames: number): string[][] {
+  const heroes = group(rows.filter((r) => roleOf(r.me.hero) === 'Healer'), (r) => r.me.hero);
+  return heroes.filter((b) => b.games >= minGames).sort((a, b) => b.games - a.games).map((b) => {
+    const games = rows.filter((r) => r.me.hero === b.key);
+    const stat = (name: string) => (r: Row) => r.me.stats[name] ?? 0;
+    const wins = games.filter((r) => r.me.won);
+    const losses = games.filter((r) => !r.me.won);
+    return [b.key, String(b.games), percent(winRate(b)), number(perMinute(games, stat('Healing'))),
+      number(perMinute(wins, stat('Healing'))), number(perMinute(losses, stat('Healing'))),
+      number(mean(games, stat('TeamfightHealingDone'))), number(mean(games, stat('ClutchHealsPerformed'))), number(mean(games, stat('Deaths')))];
+  });
+}
+
+// Your healing per minute on a healer, split into four equal groups of your own games.
+function ownQuarters(rows: Row[]): (r: Row) => string | null {
+  const rate = (r: Row) => (r.me.stats.Healing ?? 0) / minutes(r);
+  const sorted = rows.filter((r) => roleOf(r.me.hero) === 'Healer').map(rate).sort((a, b) => a - b);
+  const cuts = [0.25, 0.5, 0.75].map((q) => sorted[Math.floor(sorted.length * q)]);
+  const names = ['1. your lowest quarter', '2. below your middle', '3. above your middle', '4. your highest quarter'];
+  return (r) => (roleOf(r.me.hero) === 'Healer' ? names[cuts.filter((c) => rate(r) >= c).length] : null);
+}
+
+function records(rows: Row[]): string[][] {
+  const best = (name: string, value: (r: Row) => number) => {
+    let top: Row | undefined;
+    for (const r of rows) if (!top || value(r) > value(top)) top = r;
+    return top ? [name, number(value(top)), top.me.hero, top.game.map, top.game.mode, new Date(top.game.date).toLocaleDateString()] : [];
+  };
+  const stat = (name: string) => (r: Row) => r.me.stats[name] ?? 0;
+  return [
+    best('Most healing by you', stat('Healing')),
+    best('Most healing per minute by you', (r) => (r.me.stats.Healing ?? 0) / minutes(r)),
+    best('Most self healing by you', stat('SelfHealing')),
+    best('Most teamfight healing by you', stat('TeamfightHealingDone')),
+    best('Most clutch heals by you', stat('ClutchHealsPerformed')),
+    best('Most healing by your team', (r) => team(r, 'Healing')),
+    best('Most healing by an enemy team', (r) => enemy(r, 'Healing')),
+    best('Most globes by you', stat('RegenGlobes')),
+  ].filter((line) => line.length);
+}
+
+export function healing(v: View): HTMLElement[] {
+  const rows = v.rows;
+  const wins = rows.filter((r) => r.me.won);
+  const losses = rows.filter((r) => !r.me.won);
+  const min = v.minGames;
+  const bar = (title: string, key: (r: Row) => string | null, note = '') =>
+    bars(title, inOrder(group(rows, key)), min, undefined, note);
+  const atLeast = (games: Row[], value: (games: Row[]) => number) => (games.length >= min ? value(games) : null);
+  const onHealer = rows.filter((r) => roleOf(r.me.hero) === 'Healer');
+
+  const globes = (games: Row[]) => MINUTES.map((m) => {
+    const played = games.filter((r) => r.game.duration >= (m + 1) * 60);
+    return atLeast(played, (p) => mean(p, (r) => r.game.globes[r.me.team][m] ?? 0));
+  });
+  const deaths = (games: Row[]) => MINUTES.map((m) => {
+    const played = games.filter((r) => r.game.duration >= (m + 1) * 60);
+    return atLeast(played, (p) => mean(p, (r) => r.game.deaths.filter((d) => d.team === r.me.team && d.time >= m * 60 && d.time < (m + 1) * 60).length));
+  });
+  const minuteLabels = MINUTES.map((m) => `${m + 1}m`);
+  const lengthLabels = LENGTHS.map(([label]) => label);
+
+  const note = card('What replays can tell about healing', true,
+    'Healing is only recorded as a total for each game, so there is no healing-by-minute chart. Globe pickups and deaths are timed, and short and long games can be compared.');
+  if (!rows.some((r) => team(r, 'Healing'))) note.append(el('div', 'muted', 'No healing in these games.'));
+
+  return [
+    tiles([
+      ['Healing by your teams', number(sum(rows, (r) => team(r, 'Healing')))],
+      ['Healing by you', number(sum(rows, (r) => r.me.stats.Healing ?? 0))],
+      ['Your games on a healer', `${onHealer.length.toLocaleString()} (${percent(onHealer.length / Math.max(1, rows.length))})`],
+      ['Win rate on a healer', percent(mean(onHealer, (r) => (r.me.won ? 1 : 0)))],
+      ['Clutch heals by you', number(sum(rows, (r) => r.me.stats.ClutchHealsPerformed ?? 0))],
+      ['Games with no healer', number(healerGroup(rows, 0).length)],
+      ['Games with 2+ healers', number(healerGroup(rows, 2).length)],
+    ]),
+    note,
+    bar('Healers on your team', (r) => countRole(mine(r), 'Healer')),
+    bar('Healers on the enemy team', (r) => countRole(r.enemies, 'Healer')),
+    bar('Healers: yours against theirs', (r) => `${Math.min(2, healers(mine(r)))} against ${Math.min(2, healers(r.enemies))}`, '2 means two or more.'),
+    bar('Team healing compared with the enemy', healingLead),
+    bar('Healing compared, by game length', (r) => {
+      const ours = team(r, 'Healing');
+      const theirs = enemy(r, 'Healing');
+      const length = r.game.duration < 900 ? '1. under 15 min' : r.game.duration < 1320 ? '2. 15-22 min' : '3. over 22 min';
+      return ours === theirs ? null : `${length}: ${ours > theirs ? 'more' : 'less'}`;
+    }),
+    bar('Your healing on a healer', ownQuarters(rows), 'Healing per minute, against your own other healer games.'),
+    bar('Self healing compared with the enemy', (r) => (team(r, 'SelfHealing') > enemy(r, 'SelfHealing') ? 'your team healed itself more' : 'enemy healed itself more')),
+    bar('Protection given to allies', (r) => {
+      const d = team(r, 'ProtectionGivenToAllies') - enemy(r, 'ProtectionGivenToAllies');
+      return d === 0 ? null : d > 0 ? 'your team gave more' : 'enemy gave more';
+    }, 'Shields and armour given to teammates.'),
+    bar('Regen globes compared with the enemy', (r) => {
+      const d = team(r, 'RegenGlobes') - enemy(r, 'RegenGlobes');
+      return d < -10 ? '1. 11+ fewer' : d < 0 ? '2. 1-10 fewer' : d === 0 ? '3. equal' : d <= 10 ? '4. 1-10 more' : '5. 11+ more';
+    }),
+    lines('Win rate by game length and healers', lengthLabels, TEAM_SIZES.map(([name, size]) => ({
+      name, values: byLength(healerGroup(rows, size)).map((games) => atLeast(games, (g) => mean(g, (r) => (r.me.won ? 1 : 0)))),
+    })), percent, 'Does going without a healer work better early?'),
+    lines('Team healing per minute by game length', lengthLabels, [
+      { name: 'games you won', values: byLength(wins).map((games) => atLeast(games, (g) => perMinute(g, (r) => team(r, 'Healing')))) },
+      { name: 'games you lost', values: byLength(losses).map((games) => atLeast(games, (g) => perMinute(g, (r) => team(r, 'Healing')))) },
+    ], number, 'Where longer games sit higher, more of the healing comes late.'),
+    lines('Your team: globes picked up in each minute', minuteLabels, [
+      { name: 'games you won', values: globes(wins) },
+      { name: 'games you lost', values: globes(losses) },
+    ], number, 'The one kind of healing the replay times.'),
+    lines('Your team: deaths in each minute, by healers', minuteLabels,
+      TEAM_SIZES.map(([name, size]) => ({ name, values: deaths(healerGroup(rows, size)) })), number),
+    table('Your healing per healer hero', ['Hero', 'Games', 'Win', 'Healing/min', 'In wins', 'In losses', 'Teamfight healing', 'Clutch heals', 'Deaths'], ownHealing(rows, min)),
+    table('Healers on your team (not you)', ['Hero', 'Games', 'Your win rate', 'Healing per game', 'Healing/min'], healerHeroes(rows, (r) => r.allies, min)),
+    table('Healers you played against', ['Hero', 'Games', 'Your win rate', 'Healing per game', 'Healing/min'], healerHeroes(rows, (r) => r.enemies, min)),
+    table('Healing records', ['Record', 'Value', 'Your hero', 'Map', 'Mode', 'Date'], records(rows)),
+  ];
+}

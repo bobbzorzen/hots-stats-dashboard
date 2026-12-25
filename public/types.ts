@@ -23,6 +23,7 @@ export interface Game {
   deaths: Death[];
   forts: Fort[];
   objectives: Objective[];
+  globes: number[][]; // per team: regen globes picked up in each minute
   xp: XpSample[][]; // per team, in time order
 }
 
