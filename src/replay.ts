@@ -5,7 +5,7 @@ import { decoder, gameMode, type Value } from './decode.ts';
 import type { Camp, Death, Fort, Game, Objective, Player, XpSample } from '../public/types.ts';
 
 // Bump when the record shape changes: the next run then re-reads every replay.
-export const PARSER_VERSION = 3;
+export const PARSER_VERSION = 4;
 
 type Struct = { [tag: number]: any };
 
@@ -24,7 +24,7 @@ const OBJECTIVES: Record<string, [string, string]> = {
   TributeCollected: ['Tribute', 'TeamID'],
   RavenCurseActivated: ['Raven curse', 'TeamID'],
   SkyTempleCaptured: ['Sky temple', 'TeamID'],
-  SoulEatersSpawned: ['Soul eaters', 'TeamID'],
+  SoulEatersSpawned: ['Webweavers', 'TeamID'],
   'Infernal Shrine Captured': ['Infernal shrine', 'Winning Team'],
   'Immortal Defeated': ['Immortal', 'Winning Team'],
   DragonKnightActivated: ['Dragon Knight', 'TeamID'],
