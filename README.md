@@ -37,7 +37,8 @@ Results go to `data/stats.db`; the log is `data/parse.log`.
 
 - Death heatmaps are drawn on the minimaps that the game has cached on your PC
   (`C:\ProgramData\Blizzard Entertainment\Battle.net\Cache`). The parser copies them into
-  `data/maps`. They are Blizzard's artwork, so they are not part of this repository. A map
+  `data/maps`. The game does not record which part of a map its drawing covers,
+  so the parser places it where your death positions fit the walkable ground. They are Blizzard's artwork, so they are not part of this repository. A map
   without a cached copy gets a plain background.
 
 - Click a bar to filter everything by it. Faded bars have fewer games than "Min games".

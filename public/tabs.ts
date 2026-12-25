@@ -349,7 +349,9 @@ function deaths(v: View): HTMLElement[] {
     button.onclick = () => v.setSide(key);
     chooser.append(button);
   }
-  chooser.append(el('span', 'muted', 'Brighter means more deaths. North is up.'));
+  chooser.append(el('span', 'muted', 'Yellow means most deaths, red fewer. North is up. Click a map to enlarge it.'));
+  const grid = el('div', 'maps wide');
+  grid.append(...maps);
   return [
     tiles([
       ['Your deaths', number(sum(rows, stat('Deaths')))],
@@ -385,7 +387,7 @@ function deaths(v: View): HTMLElement[] {
       return seen;
     }, 'Counted once per fight, so long games weigh more.'),
     chooser,
-    ...maps,
+    grid,
   ];
 }
 

@@ -142,6 +142,12 @@ export function lines(title: string, labels: string[], series: Series[], format:
 // A death-density picture of one map. Positions are drawn north-up.
 export function heatmap(title: string, points: { x: number; y: number }[], size: [number, number], note: string, image?: MapImage): HTMLElement {
   const node = card(title, false, note);
+  node.classList.add('mapcard');
+  node.title = 'Click to enlarge';
+  node.onclick = () => {
+    node.classList.toggle('wide');
+    node.scrollIntoView({ block: 'nearest' });
+  };
   const cell = 1.5;
   // Show what the minimap shows. Without one, crop to where deaths happened.
   const bound = (values: number[], pick: (...n: number[]) => number) => values.reduce((a, b) => pick(a, b), values[0] ?? 0);
@@ -164,19 +170,20 @@ export function heatmap(title: string, points: { x: number; y: number }[], size:
       }
     }
   }
-  const top = counts.reduce((a, b) => Math.max(a, b), 0);
+  // Scale to the 98th percentile, so one very busy spot does not dim everything else.
+  const busy = [...counts].filter((n) => n > 0.2).sort((a, b) => a - b);
+  const top = busy[Math.floor(busy.length * 0.98)] || 1;
   const canvas = document.createElement('canvas');
   canvas.width = columns;
   canvas.height = rows;
   canvas.className = 'heat';
   const draw = canvas.getContext('2d')!;
   for (let i = 0; i < counts.length; i++) {
-    if (!counts[i]) continue;
-    // One hue, brighter where more deaths happened.
-    // Over a picture a steeper curve keeps quiet ground visible.
-    const strength = (counts[i] / top) ** (image ? 0.85 : 0.6);
-    const alpha = image ? Math.min(0.85, strength * 1.1) : 0.25 + strength * 0.75;
-    draw.fillStyle = `hsl(${10 + strength * 45} 95% ${(image ? 45 : 25) + strength * 40}% / ${alpha})`;
+    const strength = Math.min(1, counts[i] / top);
+    // Quiet ground stays clear, so the map shows through.
+    if (strength < 0.08) continue;
+    // Red where there are some deaths, through orange to pale yellow where there are most.
+    draw.fillStyle = `hsl(${strength * 58} 100% ${48 + strength * strength * 32}% / ${Math.min(0.95, 0.15 + strength)})`;
     draw.fillRect(i % columns, rows - 1 - Math.floor(i / columns), 1, 1);
   }
   if (!image) {
