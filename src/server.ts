@@ -26,7 +26,7 @@ function games(): MyGame[] {
 }
 
 const files: Record<string, string> = {
-  '/': 'index.html', '/app.ts': 'app.ts', '/stats.ts': 'stats.ts', '/roles.ts': 'roles.ts',
+  '/': 'index.html', '/app.ts': 'app.ts', '/stats.ts': 'stats.ts', '/roles.ts': 'roles.ts', '/extras.ts': 'extras.ts',
 };
 
 createServer((req, res) => {
