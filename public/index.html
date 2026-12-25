@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotS Stats</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #10131a; color: #e6e9ef; font: 14px system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  h2 { font-size: 14px; margin: 0 0 8px; }
+  #controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  select, button, input { background: #1a1f2b; color: inherit; border: 1px solid #333b4d; border-radius: 6px; padding: 5px 8px; }
+  input { width: 60px; }
+  #tiles, #panels { display: grid; gap: 12px; margin-bottom: 12px; }
+  #tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  #panels { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+  .card { background: #171b25; border: 1px solid #262d3d; border-radius: 10px; padding: 12px; }
+  .big { font-size: 24px; font-weight: 600; }
+  .muted { color: #8b93a7; }
+  .scroll { max-height: 320px; overflow-y: auto; }
+  .bar { display: grid; grid-template-columns: 140px 1fr 48px 48px; gap: 8px; align-items: center; padding: 2px 0; }
+  .bar.click { cursor: pointer; }
+  .bar.click:hover { background: #222838; }
+  .bar span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .bar span:nth-child(3), .bar span:nth-child(4) { text-align: right; }
+  .track { position: relative; height: 10px; background: #262d3d; border-radius: 5px; overflow: hidden; }
+  .track i { position: absolute; inset: 0 auto 0 0; }
+  .track::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #e6e9ef66; }
+  .weak { opacity: 0.45; }
+</style>
+</head>
+<body>
+<h1>Heroes of the Storm stats</h1>
+<div id="controls"></div>
+<div id="tiles"></div>
+<div id="panels">Loading…</div>
+<script type="module" src="/app.ts"></script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+# hots-stats
+
+A local dashboard for your Heroes of the Storm replays: win rates by hero, map and mode,
+matchups, teammates, early and late game, and talents. Nothing leaves your computer.
+
+## Windows
+
+1. Download or clone this repository.
+2. Double-click **Install.bat**. It installs Node.js if you do not have it, asks which
+   replay folders are yours, parses them and offers to keep parsing new games.
+3. Double-click **Start-Dashboard.bat**.
+
+**Uninstall.bat** removes the scheduled task, database, settings and anything the installer
+added. It only removes Node.js if the installer put it there.
+
+## Linux, macOS or by hand
+
+Needs Node.js 22.18 or newer.
+
+    npm ci --omit=dev
+    cp config.example.json config.json   # then edit the replay folders
+    npm run parse
+    npm start
+
+To parse new replays with cron, every 30 minutes:
+
+    */30 * * * * cd /path/to/hots-stats && /usr/bin/node src/parse.ts > /dev/null
+
+## The parser
+
+`node src/parse.ts` only reads replays it has not seen, so it is safe to run as often as
+you like. Options: `--limit N` (newest N), `--jobs N`, `--retry` (try failed files again).
+Results go to `data/stats.db`; the log is `data/parse.log`.
+
+## Notes
+
+- Click a bar to filter everything by it. Faded bars have fewer games than "Min games".
+- Replays contain no matchmaking rating.
+- Map and hero names follow the language your game client was in.
+- Roles come from the list in `public/roles.ts`; add new heroes there.
+
+## Development
+
+    npm install
+    npm test
+    npm run typecheck
