@@ -159,7 +159,7 @@ export function healing(v: View): HTMLElement[] {
     lines('Your team: globes picked up in each minute', minuteLabels, [
       { name: 'games you won', values: globes(wins) },
       { name: 'games you lost', values: globes(losses) },
-    ], number, 'The one kind of healing the replay times.'),
+    ], number, 'Globe pickups are timed in the replay.'),
     lines('Your team: deaths in each minute, by healers', minuteLabels,
       TEAM_SIZES.map(([name, size]) => ({ name, values: deaths(healerGroup(rows, size)) })), number),
     table('Your healing per healer hero', ['Hero', 'Games', 'Win', 'Healing/min', 'In wins', 'In losses', 'Teamfight healing', 'Clutch heals', 'Deaths'], ownHealing(rows, min)),
