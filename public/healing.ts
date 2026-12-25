@@ -1,5 +1,6 @@
 // Healing and sustain. Replays only give healing as a total for the whole game,
 // so anything about timing comes from globe pickups, deaths and game length.
+import { xpAt } from './analysis.ts';
 import { countRole } from './extras.ts';
 import { roleOf } from './roles.ts';
 import { group, winRate, type Bucket, type Row } from './stats.ts';
@@ -72,6 +73,48 @@ function ownQuarters(rows: Row[]): (r: Row) => string | null {
   const cuts = [0.25, 0.5, 0.75].map((q) => sorted[Math.floor(sorted.length * q)]);
   const names = ['1. your lowest quarter', '2. below your middle', '3. above your middle', '4. your highest quarter'];
   return (r) => (roleOf(r.me.hero) === 'Healer' ? names[cuts.filter((c) => rate(r) >= c).length] : null);
+}
+
+function xpLeadAt(r: Row, second: number): number | null {
+  const theirs = xpAt(r.game.xp[1 - r.me.team], second);
+  return theirs ? (xpAt(r.game.xp[r.me.team], second) - theirs) / theirs : null;
+}
+
+// Regen globes a team picked up before a given minute.
+const globesBy = (r: Row, side: number, minute: number) => r.game.globes[side].slice(0, minute).reduce((t, n) => t + n, 0);
+const globeLead = (r: Row, minute: number) => globesBy(r, r.me.team, minute) - globesBy(r, 1 - r.me.team, minute);
+
+function globeGroup(r: Row, minute: number): string | null {
+  if (r.game.duration < minute * 60) return null;
+  const lead = globeLead(r, minute);
+  if (lead <= -6) return '1. 6+ behind';
+  if (lead < -1) return '2. 2-5 behind';
+  if (lead <= 1) return '3. within 1';
+  return lead < 6 ? '4. 2-5 ahead' : '5. 6+ ahead';
+}
+
+// What followed a globe lead at five minutes, in games that reached ten.
+function afterGlobes(rows: Row[], minGames: number): string[][] {
+  const reached = rows.filter((r) => r.game.duration >= 600);
+  const names = ['1. 6+ behind', '2. 2-5 behind', '3. within 1', '4. 2-5 ahead', '5. 6+ ahead'];
+  return names.map((name) => {
+    const games = reached.filter((r) => globeGroup(r, 5) === name);
+    if (!games.length || games.length < minGames) return [];
+    const deaths = (side: (r: Row) => number) => mean(games, (r) => r.game.deaths.filter((d) => d.team === side(r) && d.time >= 300 && d.time < 600).length);
+    const leads = games.map((r) => xpLeadAt(r, 600)).filter((x): x is number => x !== null);
+    return [name.slice(3), String(games.length), percent(mean(games, (r) => (r.me.won ? 1 : 0))),
+      number(deaths((r) => r.me.team)), number(deaths((r) => 1 - r.me.team)),
+      leads.length ? percent(leads.reduce((t, x) => t + x, 0) / leads.length) : '-'];
+  }).filter((line) => line.length);
+}
+
+function globesByMap(rows: Row[], minGames: number): string[][] {
+  return group(rows, (r) => r.game.map).filter((b) => b.games >= minGames).sort((a, b) => b.games - a.games).map((b) => {
+    const games = rows.filter((r) => r.game.map === b.key && r.game.duration >= 300);
+    const win = (of: Row[]) => (of.length >= minGames ? percent(mean(of, (r) => (r.me.won ? 1 : 0))) : '-');
+    return [b.key, String(b.games), number(perMinute(games, (r) => team(r, 'RegenGlobes'))),
+      win(games.filter((r) => globeLead(r, 5) > 1)), win(games.filter((r) => globeLead(r, 5) < -1))];
+  });
 }
 
 function records(rows: Row[]): string[][] {
@@ -149,6 +192,12 @@ export function healing(v: View): HTMLElement[] {
       const d = team(r, 'RegenGlobes') - enemy(r, 'RegenGlobes');
       return d < -10 ? '1. 11+ fewer' : d < 0 ? '2. 1-10 fewer' : d === 0 ? '3. equal' : d <= 10 ? '4. 1-10 more' : '5. 11+ more';
     }),
+    card('Regen globes and how games went', true, 'Globes often follow from already winning a lane or fight, so the early leads say the most.'),
+    bar('Globe lead after 3 minutes', (r) => globeGroup(r, 3), 'Your team’s pickups minus the enemy’s.'),
+    bar('Globe lead after 5 minutes', (r) => globeGroup(r, 5)),
+    bar('Globe lead after 10 minutes', (r) => globeGroup(r, 10), 'By now the winning side also controls more of the map.'),
+    table('What followed a globe lead at 5 minutes', ['Globes at 5 min', 'Games', 'Win', 'Your deaths, 5-10 min', 'Enemy deaths, 5-10 min', 'XP lead at 10 min'], afterGlobes(rows, min)),
+    table('Globes by map', ['Map', 'Games', 'Team globes/min', 'Win when ahead at 5 min', 'Win when behind at 5 min'], globesByMap(rows, min)),
     lines('Win rate by game length and healers', lengthLabels, TEAM_SIZES.map(([name, size]) => ({
       name, values: byLength(healerGroup(rows, size)).map((games) => atLeast(games, (g) => mean(g, (r) => (r.me.won ? 1 : 0)))),
     })), percent, 'Does going without a healer work better early?'),
