@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { loadConfig, ROOT } from './config.ts';
 import { openDb } from './db.ts';
+import { mapIndex, MAPS } from './maps.ts';
 import { PARSER_VERSION } from './replay.ts';
 import type { Game, MyGame } from '../public/types.ts';
 
@@ -47,6 +48,12 @@ createServer((req, res) => {
       .end(gzipSync(JSON.stringify(games()), { level: 1 }));
     return;
   }
+  if (url === '/api/maps') {
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(mapIndex()));
+    return;
+  }
+  const map = Object.values(mapIndex()).find((m) => url === `/maps/${m.file}`);
+  if (map) return void res.writeHead(200, { 'content-type': 'image/png' }).end(readFileSync(join(MAPS, map.file)));
   const name = url === '/' ? 'index.html' : url.slice(1);
   if (!files.has(name)) return void res.writeHead(404).end('Not found');
   let body = readFileSync(join(PUBLIC, name), 'utf8');

@@ -35,6 +35,11 @@ Results go to `data/stats.db`; the log is `data/parse.log`.
 
 ## Notes
 
+- Death heatmaps are drawn on the minimaps that the game has cached on your PC
+  (`C:\ProgramData\Blizzard Entertainment\Battle.net\Cache`). The parser copies them into
+  `data/maps`. They are Blizzard's artwork, so they are not part of this repository. A map
+  without a cached copy gets a plain background.
+
 - Click a bar to filter everything by it. Faded bars have fewer games than "Min games".
 - Replays contain no matchmaking rating.
 - Map and hero names follow the language your game client was in.

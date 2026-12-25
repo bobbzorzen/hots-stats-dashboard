@@ -94,12 +94,13 @@ function render() {
   if (!shown.length) return $('panels').replaceChildren(el('div', 'muted', 'No games match these filters.'));
   // Only the open tab is calculated.
   $('panels').replaceChildren(...TABS[tab]({
-    rows: shown, earlier, from: first, filters, context, minGames, sortBy, side,
+    rows: shown, earlier, from: first, maps, filters, context, minGames, sortBy, side,
     pick: (dimension, value) => { filters[dimension] = value; render(); },
     setSide: (value) => { side = value; render(); },
   }));
 }
 
+const maps = await (await fetch('/api/maps')).json() as View['maps'];
 const response = await fetch('/api/games');
 rows = (await response.json() as MyGame[]).map(toRow);
 context = contexts(rows);

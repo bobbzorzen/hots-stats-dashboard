@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { accountOf, loadConfig } from './config.ts';
 import { DATA, openDb } from './db.ts';
+import { extractMaps } from './maps.ts';
 import { PARSER_VERSION, parseReplay } from './replay.ts';
 
 if (!isMainThread) {
@@ -51,7 +52,7 @@ async function main() {
     .map((f) => f.path);
   if (values.limit) queue = queue.slice(0, Number(values.limit));
   log(`${found.length} replays found, ${queue.length} to parse`);
-  if (!queue.length) return;
+  if (!queue.length) return extractMaps(db, log);
 
   const insert = db.prepare('INSERT OR REPLACE INTO replays VALUES (?, ?, ?, ?, ?)');
   const total = queue.length;
@@ -77,4 +78,5 @@ async function main() {
     })),
   );
   log(`Parsed ${done - failed}, could not read ${failed}`);
+  extractMaps(db, log);
 }

@@ -1,5 +1,6 @@
 // Small DOM building blocks. Names come from other people, so text is only set as text.
 import { winRate, type Bucket } from './stats.ts';
+import type { MapImage } from './types.ts';
 
 export const percent = (n: number) => `${Math.round(n * 100)}%`;
 export const number = (n: number) => (Math.abs(n) < 100 ? (+n.toFixed(1)).toString() : Math.round(n).toLocaleString());
@@ -139,17 +140,19 @@ export function lines(title: string, labels: string[], series: Series[], format:
 }
 
 // A death-density picture of one map. Positions are drawn north-up.
-export function heatmap(title: string, points: { x: number; y: number }[], size: [number, number], note: string): HTMLElement {
+export function heatmap(title: string, points: { x: number; y: number }[], size: [number, number], note: string, image?: MapImage): HTMLElement {
   const node = card(title, false, note);
   const cell = 1.5;
-  // Crop to where deaths happened, so each map fills its card.
+  // Show what the minimap shows. Without one, crop to where deaths happened.
   const bound = (values: number[], pick: (...n: number[]) => number) => values.reduce((a, b) => pick(a, b), values[0] ?? 0);
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
-  const left = Math.max(0, bound(xs, Math.min) - 8);
-  const low = Math.max(0, bound(ys, Math.min) - 8);
-  const columns = Math.ceil((Math.min(size[0], bound(xs, Math.max) + 8) - left) / cell) || 1;
-  const rows = Math.ceil((Math.min(size[1], bound(ys, Math.max) + 8) - low) / cell) || 1;
+  const [left, low, right, high] = image?.bounds ?? [
+    Math.max(0, bound(xs, Math.min) - 8), Math.max(0, bound(ys, Math.min) - 8),
+    Math.min(size[0], bound(xs, Math.max) + 8), Math.min(size[1], bound(ys, Math.max) + 8),
+  ];
+  const columns = Math.ceil((right - left) / cell) || 1;
+  const rows = Math.ceil((high - low) / cell) || 1;
   const counts = new Float64Array(columns * rows);
   for (const p of points) {
     // Spread each death a little over its neighbours so the picture reads as density.
@@ -170,10 +173,22 @@ export function heatmap(title: string, points: { x: number; y: number }[], size:
   for (let i = 0; i < counts.length; i++) {
     if (!counts[i]) continue;
     // One hue, brighter where more deaths happened.
-    const strength = (counts[i] / top) ** 0.6;
-    draw.fillStyle = `hsl(${10 + strength * 45} 95% ${25 + strength * 55}% / ${0.25 + strength * 0.75})`;
+    // Over a picture a steeper curve keeps quiet ground visible.
+    const strength = (counts[i] / top) ** (image ? 0.85 : 0.6);
+    const alpha = image ? Math.min(0.85, strength * 1.1) : 0.25 + strength * 0.75;
+    draw.fillStyle = `hsl(${10 + strength * 45} 95% ${(image ? 45 : 25) + strength * 40}% / ${alpha})`;
     draw.fillRect(i % columns, rows - 1 - Math.floor(i / columns), 1, 1);
   }
-  node.append(canvas);
+  if (!image) {
+    node.append(canvas);
+    return node;
+  }
+  const frame = el('div', 'map');
+  frame.style.aspectRatio = `${right - left} / ${high - low}`;
+  const picture = document.createElement('img');
+  picture.src = `/maps/${image.file}`;
+  picture.alt = `${title} minimap`;
+  frame.append(picture, canvas);
+  node.append(frame);
   return node;
 }

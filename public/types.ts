@@ -37,3 +37,6 @@ export interface XpSample { time: number; minion: number; creep: number; structu
 export interface MyGame extends Game {
   account: string; // toon handle
 }
+
+// A minimap picture and the part of the map it shows, in map coordinates.
+export interface MapImage { file: string; bounds: [left: number, bottom: number, right: number, top: number] }

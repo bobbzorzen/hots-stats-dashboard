@@ -1,6 +1,7 @@
 // What each tab of the dashboard shows.
 import { aftermath, difference, differenceBucket, fight, fightResult, finalXp, leadBucket, minuteBucket, xpLead, XP_SOURCES } from './analysis.ts';
 import { biggestLead, countRole, deathBucket, sessionBucket, timeOfDay, weekday, type Context } from './extras.ts';
+import type { MapImage } from './types.ts';
 import { progress } from './progress.ts';
 import { DIMENSIONS, firstToLevel, group, levelLead, winRate } from './stats.ts';
 import type { Bucket, Dimension, Filters, Row } from './stats.ts';
@@ -10,6 +11,7 @@ export interface View {
   rows: Row[]; // after filtering
   earlier: Row[]; // same filters, but from before the chosen start date
   from: number | null;
+  maps: Record<string, MapImage>;
   filters: Filters;
   context: Map<Row, Context>;
   minGames: number;
@@ -335,9 +337,10 @@ function deaths(v: View): HTMLElement[] {
   }[v.side];
   const byMap = new Map<string, Row[]>();
   for (const r of rows) byMap.set(r.game.map, [...(byMap.get(r.game.map) ?? []), r]);
-  const maps = [...byMap].sort((a, b) => b[1].length - a[1].length).map(([map, games]) => {
+  const maps = [...byMap].filter(([, games]) => games.some((r) => r.game.deaths.length))
+    .sort((a, b) => b[1].length - a[1].length).map(([map, games]) => {
     const points = games.flatMap((r) => r.game.deaths.filter((d) => show(d, r)));
-    return heatmap(map, points, games[0].game.mapSize, `${games.length} games, ${points.length.toLocaleString()} deaths`);
+    return heatmap(map, points, games[0].game.mapSize, `${games.length} games, ${points.length.toLocaleString()} deaths`, v.maps[map]);
   });
   const chooser = el('div', 'chooser wide');
   chooser.append(el('h2', '', 'Death heatmaps'));
@@ -346,7 +349,7 @@ function deaths(v: View): HTMLElement[] {
     button.onclick = () => v.setSide(key);
     chooser.append(button);
   }
-  chooser.append(el('span', 'muted', 'Brighter means more deaths. The map is drawn from positions only, north up.'));
+  chooser.append(el('span', 'muted', 'Brighter means more deaths. North is up.'));
   return [
     tiles([
       ['Your deaths', number(sum(rows, stat('Deaths')))],

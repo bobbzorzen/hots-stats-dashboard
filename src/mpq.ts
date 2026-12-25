@@ -45,9 +45,12 @@ function decompress(data: Buffer): Buffer {
 }
 
 export function openArchive(file: Buffer) {
-  if (file.toString('latin1', 0, 4) !== 'MPQ\x1b') throw new Error('Not a replay file');
-  const base = file.readUInt32LE(8);
-  const userData = file.subarray(16, 16 + file.readUInt32LE(12));
+  // Replays put a user data block in front of the archive; cached map files do not.
+  const magic = file.toString('latin1', 0, 4);
+  if (magic !== 'MPQ\x1b' && magic !== 'MPQ\x1a') throw new Error('Not a replay file');
+  const wrapped = magic === 'MPQ\x1b';
+  const base = wrapped ? file.readUInt32LE(8) : 0;
+  const userData = wrapped ? file.subarray(16, 16 + file.readUInt32LE(12)) : Buffer.alloc(0);
   const sectorSize = 512 << file.readUInt16LE(base + 14);
   const table = (offsetAt: number, countAt: number, name: string) => {
     const start = base + file.readUInt32LE(base + offsetAt);
