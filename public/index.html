@@ -5,36 +5,62 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HotS Stats</title>
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; padding: 16px; background: #10131a; color: #e6e9ef; font: 14px system-ui, sans-serif; }
-  h1 { font-size: 20px; margin: 0 0 12px; }
-  h2 { font-size: 14px; margin: 0 0 8px; }
-  #controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  select, button, input { background: #1a1f2b; color: inherit; border: 1px solid #333b4d; border-radius: 6px; padding: 5px 8px; }
-  input { width: 60px; }
-  #tiles, #panels { display: grid; gap: 12px; margin-bottom: 12px; }
-  #tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
-  #panels { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
-  .card { background: #171b25; border: 1px solid #262d3d; border-radius: 10px; padding: 12px; }
-  .big { font-size: 24px; font-weight: 600; }
-  .muted { color: #8b93a7; }
-  .scroll { max-height: 320px; overflow-y: auto; }
-  .bar { display: grid; grid-template-columns: 140px 1fr 48px 48px; gap: 8px; align-items: center; padding: 2px 0; }
+  :root { color-scheme: dark; --surface: #171b2b; --line: #2a3048; --muted: #9aa3bd;
+    --up: #3987e5; --down: #e66767; --accent: #9b7bff; }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #3a4263 transparent; }
+  body { margin: 0; padding: 0 24px 32px; min-height: 100vh; color: #eef0f8; font: 14px/1.4 system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 50% -100px, #2a2157, transparent), #0d101b; background-attachment: fixed; }
+  main { max-width: 1600px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0; padding: 24px 0 16px; letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #c9b8ff, #6fc3ff); -webkit-background-clip: text; background-clip: text; color: transparent; width: fit-content; }
+  h2 { font-size: 13px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #c5cbe0; }
+  select, button, input { background: #12162a; color: inherit; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  select:hover, button:hover, input:hover, select.active { border-color: var(--accent); }
+  select.active { background: #2a2157; }
+  button { cursor: pointer; }
+  input { width: 70px; }
+  #controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+  #tiles, #panels { display: grid; gap: 16px; margin-bottom: 16px; }
+  #tiles { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  #panels { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 8px 24px #0006; min-width: 0; }
+  .wide { grid-column: 1 / -1; }
+  #tiles .card { border-top: 3px solid var(--accent); }
+  .big { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
+  .muted { color: var(--muted); }
+  /* The reserved gutter keeps the scrollbar from covering the game counts. */
+  .scroll { max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; padding-right: 8px; }
+  .bar { display: grid; grid-template-columns: minmax(0, 140px) 1fr 44px 44px; gap: 10px; align-items: center; padding: 3px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
   .bar.click { cursor: pointer; }
-  .bar.click:hover { background: #222838; }
+  .bar.click:hover { background: #262d4a; }
   .bar span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .bar span:nth-child(3), .bar span:nth-child(4) { text-align: right; }
-  .track { position: relative; height: 10px; background: #262d3d; border-radius: 5px; overflow: hidden; }
-  .track i { position: absolute; inset: 0 auto 0 0; }
-  .track::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #e6e9ef66; }
-  .weak { opacity: 0.45; }
+  .head { font-size: 11px; color: var(--muted); scrollbar-gutter: stable; overflow: hidden; padding-right: 8px; }
+  .scale { display: flex; justify-content: space-between; }
+  .track { position: relative; height: 8px; background: #252b44; border-radius: 4px; }
+  .track i { position: absolute; top: 0; bottom: 0; }
+  .track i.up { left: 50%; background: var(--up); border-radius: 0 4px 4px 0; }
+  .track i.down { right: 50%; background: var(--down); border-radius: 4px 0 0 4px; }
+  .track::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: #eef0f8aa; }
+  .weak { opacity: 0.4; }
+  .trend { display: flex; gap: 2px; height: 140px; align-items: stretch; }
+  .month { flex: 1; position: relative; min-width: 0; }
+  .month:hover { background: #262d4a; }
+  .month i { position: absolute; left: 0; right: 0; max-width: 24px; margin: 0 auto; }
+  .month i.up { bottom: 50%; background: var(--up); border-radius: 4px 4px 0 0; }
+  .month i.down { top: 50%; background: var(--down); border-radius: 0 0 4px 4px; }
+  .trend-box { position: relative; }
+  .trend-box::after { content: ""; position: absolute; left: 0; right: 0; top: 70px; height: 1px; background: #eef0f855; }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; margin-top: 6px; }
 </style>
 </head>
 <body>
+<main>
 <h1>Heroes of the Storm stats</h1>
 <div id="controls"></div>
 <div id="tiles"></div>
 <div id="panels">Loading…</div>
+</main>
 <script type="module" src="/app.ts"></script>
 </body>
 </html>

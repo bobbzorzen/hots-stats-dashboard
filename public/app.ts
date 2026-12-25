@@ -29,13 +29,18 @@ function sorted(buckets: Bucket[]): Bucket[] {
 function panel(title: string, buckets: Bucket[], dimension?: Dimension): HTMLElement {
   const card = el('div', 'card');
   card.append(el('h2', '', title));
+  const head = el('div', 'bar head');
+  const scale = el('span', 'scale');
+  scale.append(el('span', '', '30%'), el('span', '', '50%'), el('span', '', '70%'));
+  head.append(el('span'), scale, el('span', '', 'Win'), el('span', '', 'Games'));
   const list = el('div', 'scroll');
   for (const b of buckets.slice(0, 200)) {
     const bar = el('div', `bar${b.games < minGames ? ' weak' : ''}${dimension ? ' click' : ''}`);
     const track = el('div', 'track');
-    const fill = el('i');
-    fill.style.width = percent(winRate(b));
-    fill.style.background = winRate(b) >= 0.5 ? '#3fb67b' : '#e0605a';
+    // The bar grows from the 50% line: right for winning, left for losing.
+    const fill = el('i', winRate(b) >= 0.5 ? 'up' : 'down');
+    // A full bar is 20 points from 50%, because most win rates sit close to it.
+    fill.style.width = `${Math.min(1, Math.abs(winRate(b) - 0.5) / 0.2) * 50}%`;
     track.append(fill);
     const label = el('span', '', b.key);
     label.title = b.key;
@@ -44,7 +49,29 @@ function panel(title: string, buckets: Bucket[], dimension?: Dimension): HTMLEle
     list.append(bar);
   }
   if (!buckets.length) list.append(el('div', 'muted', 'Not enough games'));
-  card.append(list);
+  card.append(head, list);
+  return card;
+}
+
+// Monthly win rate as columns above or below 50%.
+function trend(months: Bucket[]): HTMLElement {
+  const card = el('div', 'card wide');
+  card.append(el('h2', '', 'Win rate by month (above or below 50%)'));
+  const chart = el('div', 'trend');
+  const scale = Math.max(0.1, ...months.filter((b) => b.games >= minGames).map((b) => Math.abs(winRate(b) - 0.5)));
+  for (const b of months) {
+    const column = el('div', `month${b.games < minGames ? ' weak' : ''}`);
+    column.title = `${b.key}: ${percent(winRate(b))} of ${b.games} games`;
+    const fill = el('i', winRate(b) >= 0.5 ? 'up' : 'down');
+    fill.style.height = `${Math.min(1, Math.abs(winRate(b) - 0.5) / scale) * 50}%`;
+    column.append(fill);
+    chart.append(column);
+  }
+  const box = el('div', 'trend-box');
+  box.append(chart);
+  const axis = el('div', 'axis muted');
+  axis.append(el('span', '', months[0]?.key), el('span', '', `scale: 50% ± ${percent(scale)}`), el('span', '', months.at(-1)?.key));
+  card.append(box, axis);
   return card;
 }
 
@@ -81,6 +108,7 @@ function controls() {
   const select = (label: string, options: [string, string][], value: string, change: (v: string) => void) => {
     const node = document.createElement('select');
     node.title = label;
+    node.className = value && label !== 'sort' ? 'active' : '';
     for (const [v, text] of options) node.add(new Option(text, v));
     node.value = value;
     node.onchange = () => { change(node.value); render(); };
@@ -135,13 +163,13 @@ function render() {
     panel('First blood', group(shown, (r) =>
       r.game.firstBlood === null ? null : r.game.firstBlood === r.me.team ? 'My team' : 'Enemy team')),
     panel('Game modes', by('mode'), 'mode'),
-    panel('By month', inOrder(group(shown, (r) => new Date(r.game.date).toISOString().slice(0, 7)))),
   ];
   if (filters.hero) {
     panels.unshift(panel(`Talents on ${filters.hero}`, inOrder(group(shown, (r) =>
       r.me.talents.map((t, i) => `${i + 1}. ${t.replace(filters.hero!.replace(/\W/g, ''), '')}`)))));
   }
-  $('panels').replaceChildren(...panels);
+  const months = inOrder(group(shown, (r) => new Date(r.game.date).toISOString().slice(0, 7)));
+  $('panels').replaceChildren(trend(months), ...panels);
 }
 
 const response = await fetch('/api/games');
