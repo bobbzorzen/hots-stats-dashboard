@@ -2,6 +2,7 @@
 import { aftermath, difference, differenceBucket, fight, fightResult, finalXp, leadBucket, minuteBucket, xpLead, XP_SOURCES } from './analysis.ts';
 import { biggestLead, countRole, deathBucket, sessionBucket, timeOfDay, weekday, type Context } from './extras.ts';
 import type { MapImage } from './types.ts';
+import { heroics } from './heroics.ts';
 import { healing } from './healing.ts';
 import { progress } from './progress.ts';
 import { DIMENSIONS, firstToLevel, group, levelLead, winRate } from './stats.ts';
@@ -447,6 +448,7 @@ export const TABS = {
   'Heroes & matchups': heroes,
   'Teammates & habits': habits,
   Healing: healing,
+  Heroics: heroics,
   'XP & tempo': xp,
   'Camps & bosses': camps,
   'Objectives & structures': objectives,

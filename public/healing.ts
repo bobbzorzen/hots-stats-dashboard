@@ -6,7 +6,7 @@ import { countRole } from './extras.ts';
 import { roleOf } from './roles.ts';
 import { group, winRate, type Bucket, type Row } from './stats.ts';
 import type { View } from './tabs.ts';
-import { bars, card, el, lines, number, percent, table, tiles } from './ui.ts';
+import { bars, card, el, lines, number, percent, table, talentName, tiles } from './ui.ts';
 
 const sum = (rows: Row[], value: (r: Row) => number) => rows.reduce((t, r) => t + value(r), 0);
 const mean = (rows: Row[], value: (r: Row) => number) => (rows.length ? sum(rows, value) / rows.length : 0);
@@ -116,13 +116,6 @@ function globesByMap(rows: Row[], minGames: number): string[][] {
     return [b.key, String(b.games), number(perMinute(games, (r) => team(r, 'RegenGlobes'))),
       win(games.filter((r) => globeLead(r, 5) > 1)), win(games.filter((r) => globeLead(r, 5) < -1))];
   });
-}
-
-// "AnaBioticGrenadeAntiHealer" -> "Biotic Grenade Anti Healer"
-function talentName(hero: string, id: string): string {
-  const prefix = hero.replace(/[^A-Za-z]/g, '');
-  const rest = id.startsWith(prefix) && id.length > prefix.length ? id.slice(prefix.length) : id;
-  return rest.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
 }
 
 function talents(rows: Row[], minGames: number): string[][] {

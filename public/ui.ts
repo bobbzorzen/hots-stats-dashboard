@@ -199,3 +199,10 @@ export function heatmap(title: string, points: { x: number; y: number }[], size:
   node.append(frame);
   return node;
 }
+
+// "AnaBioticGrenadeAntiHealer" -> "Biotic Grenade Anti Healer"
+export function talentName(hero: string, id: string): string {
+  const prefix = hero.replace(/[^A-Za-z]/g, '');
+  const rest = id.startsWith(prefix) && id.length > prefix.length ? id.slice(prefix.length) : id;
+  return rest.replace(/^.*HeroicAbility/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+}

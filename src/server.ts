@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { loadConfig, ROOT } from './config.ts';
 import { openDb } from './db.ts';
+import { resolveHeroics } from './heroics.ts';
 import { mapIndex, MAPS } from './maps.ts';
 import { PARSER_VERSION } from './replay.ts';
 import type { Game, MyGame } from '../public/types.ts';
@@ -17,11 +18,11 @@ const db = openDb();
 function games(): MyGame[] {
   const rows = db.prepare('SELECT account, game FROM replays WHERE game IS NOT NULL AND version = ?').all(PARSER_VERSION);
   const unique = new Map<string, MyGame>();
-  for (const row of rows) {
-    const account = row.account as string;
-    const game = JSON.parse(row.game as string) as Game;
+  const parsed = rows.map((row) => ({ account: row.account as string, game: JSON.parse(row.game as string) as Game }));
+  resolveHeroics(parsed.map((p) => p.game));
+  for (const { account, game } of parsed) {
     if (!game.players.some((p) => p.toon === account)) continue;
-    game.players = game.players.map((p) => (p.toon === account ? p : { ...p, stats: { Healing: p.stats.Healing ?? 0 }, talents: [] }));
+    game.players = game.players.map(({ late, ...p }) => (p.toon === account ? p : { ...p, stats: { Healing: p.stats.Healing ?? 0 }, talents: [] }));
     // Mark your own deaths, and leave other players' account handles out of the death list.
     game.deaths = game.deaths.map((d) => {
       // The dashboard does not use the victim's hero.

@@ -4,10 +4,10 @@ import { openArchive } from './mpq.ts';
 import { abilityOrders } from './abilities.ts';
 import { roleOf } from '../public/roles.ts';
 import { decoder, gameMode, type Value } from './decode.ts';
-import type { Camp, Death, Fort, Game, Healer, Objective, Player, XpSample } from '../public/types.ts';
+import type { Camp, Death, Fort, Game, Healer, HeroicUse, Objective, Player, XpSample } from '../public/types.ts';
 
 // Bump when the record shape changes: the next run then re-reads every replay.
-export const PARSER_VERSION = 6;
+export const PARSER_VERSION = 8;
 
 type Struct = { [tag: number]: any };
 
@@ -75,6 +75,7 @@ export function parseReplay(path: string): Game {
   const potions = [{ thrown: 0, quick: 0 }, { thrown: 0, quick: 0 }];
   const potionUnits = new Map<string, { team: number; loop: number }>();
   let globesSpawned = 0;
+  const kills: { time: number; team: number; killers: number[] }[] = []; // team = the one that died
   let mapSize: [number, number] = [0, 0];
 
   const events = decoder(archive.read('replay.tracker.events'));
@@ -116,6 +117,9 @@ export function parseReplay(path: string): Game {
         levels[who.player.team][ints.Level - 1] ??= seconds(loop);
       } else if (name === 'PlayerDeath' && who) {
         firstBlood ??= 1 - who.player.team;
+        // One entry per killer, all under the same key.
+        const killers = ((event[2] ?? []) as Struct[]).filter((e) => text(e[0][0]) === 'KillingPlayer').map((e) => e[1] as number);
+        kills.push({ time, team: who.player.team, killers });
         deaths.push({
           time, team: who.player.team, hero: who.player.hero, toon: who.player.toon,
           x: Math.round(fixed.PositionX / 4096), y: Math.round(fixed.PositionY / 4096),
@@ -190,10 +194,33 @@ export function parseReplay(path: string): Game {
     if (!player || roleOf(player.hero) !== 'Healer') continue;
     healers.set(user, { team: player.team, hero: player.hero, toon: player.toon, healing: player.stats.Healing ?? 0, casts: [] });
   }
+  const addLate = (orders: { loop: number; user: number; ability: number }[], owners: Map<number, Set<number>>) => {
+    for (const [user, playerId] of users) {
+      const player = byId.get(playerId)?.player;
+      // Chromie gets every talent two levels early.
+      const unlock = player ? levels[player.team][player.hero === 'Chromie' ? 7 : 9] : undefined;
+      if (!player || unlock === undefined) continue;
+      const presses = new Map<number, number[]>();
+      for (const o of orders) {
+        if (o.user !== user || o.loop < startLoop || owners.get(o.ability)!.size > 2) continue;
+        presses.set(o.ability, [...(presses.get(o.ability) ?? []), seconds(o.loop)]);
+      }
+      player.late = [...presses].filter(([, times]) => times[0] >= unlock).map(([link, times]) => {
+        const uses: HeroicUse[] = [];
+        for (const t of times) {
+          if (uses.length && t - uses.at(-1)![0] < 20) continue;
+          const after = kills.filter((k) => k.team !== player.team && k.time >= t && k.time <= t + 10);
+          uses.push([t, after.filter((k) => k.killers.includes(playerId)).length, after.length]);
+        }
+        return { link, uses };
+      });
+    }
+  };
   try {
     const orders = abilityOrders(archive.read('replay.game.events'));
     const owners = new Map<number, Set<number>>();
     for (const o of orders) owners.set(o.ability, (owners.get(o.ability) ?? new Set()).add(o.user));
+    addLate(orders, owners);
     const last = new Map<string, number>();
     for (const o of orders) {
       const healer = healers.get(o.user);

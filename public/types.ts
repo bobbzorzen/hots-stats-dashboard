@@ -6,6 +6,7 @@ export interface Player {
   won: boolean;
   stats: Record<string, number>;
   talents: string[];
+  late?: { link: number; uses: HeroicUse[] }[]; // abilities first used after level 10 (server only)
 }
 
 export interface Game {
@@ -27,6 +28,7 @@ export interface Game {
   globesSpawned: number; // both teams' regen globes that appeared
   potions: { thrown: number; quick: number }[]; // per team: Deckard potions; quick = gone in under 9.5 s
   healers: Healer[];
+  heroics?: Heroic[]; // added by the server
   xp: XpSample[][]; // per team, in time order
 }
 
@@ -39,6 +41,10 @@ export interface XpSample { time: number; minion: number; creep: number; structu
 
 // casts: hero ability orders in each minute
 export interface Healer { team: number; hero: string; toon: string; healing: number; casts: number[] }
+
+// Second of the press, then enemy deaths within 10 s: those the caster helped kill, and all.
+export type HeroicUse = [time: number, own: number, team: number];
+export interface Heroic { team: number; hero: string; toon: string; talent: string; uses: HeroicUse[] }
 
 // A game seen from one of your accounts.
 export interface MyGame extends Game {
