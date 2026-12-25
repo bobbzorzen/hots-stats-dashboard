@@ -9,6 +9,7 @@ const game = (minute: number, won: boolean): MyGame => ({
   players: [{ toon: 'me', name: 'me', hero: 'Ana', team: 0, won, stats: {}, talents: [] }],
   levels: [[0, 100, 200], [0, 300, 400]],
   firstBlood: null,
+  mapSize: [1, 1], teams: [{}, {}], camps: [], deaths: [], forts: [], objectives: [], xp: [[], []],
 });
 
 test('a long break starts a new session', () => {

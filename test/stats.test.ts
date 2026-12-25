@@ -12,6 +12,7 @@ const game: MyGame = {
   players: [player('me', 'Varian', 1, true), player('friend', 'Ana', 1, true), player('foe', 'Genji', 0, false)],
   levels: [[0, 100, 400], [0, 50, 200]],
   firstBlood: 1,
+  mapSize: [1, 1], teams: [{}, {}], camps: [], deaths: [], forts: [], objectives: [], xp: [[], []],
 };
 
 test('matchups and level leads are seen from your side', () => {

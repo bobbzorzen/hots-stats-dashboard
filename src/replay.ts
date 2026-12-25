@@ -2,17 +2,40 @@
 import { readFileSync } from 'node:fs';
 import { openArchive } from './mpq.ts';
 import { decoder, gameMode, type Value } from './decode.ts';
-import type { Game, Player } from '../public/types.ts';
+import type { Camp, Death, Fort, Game, Objective, Player, XpSample } from '../public/types.ts';
 
 // Bump when the record shape changes: the next run then re-reads every replay.
-export const PARSER_VERSION = 1;
+export const PARSER_VERSION = 3;
 
 type Struct = { [tag: number]: any };
 
 const STATS = [
-  'Takedowns', 'Deaths', 'SoloKill', 'Assists', 'HeroDamage', 'SiegeDamage', 'Healing', 'SelfHealing',
-  'DamageTaken', 'ExperienceContribution', 'MercCampCaptures', 'TimeSpentDead', 'EndOfMatchAwardMVPBoolean',
+  'Takedowns', 'Deaths', 'SoloKill', 'Assists', 'HeroDamage', 'SiegeDamage', 'StructureDamage', 'MinionDamage',
+  'CreepDamage', 'Healing', 'SelfHealing', 'DamageTaken', 'DamageSoaked', 'ExperienceContribution',
+  'MercCampCaptures', 'WatchTowerCaptures', 'TimeSpentDead', 'TimeCCdEnemyHeroes', 'TimeSilencingEnemyHeroes',
+  'TimeRootingEnemyHeroes', 'TimeStunningEnemyHeroes', 'ClutchHealsPerformed', 'EscapesPerformed',
+  'VengeancesPerformed', 'OutnumberedDeaths', 'TeamfightHealingDone', 'TeamfightDamageTaken',
+  'TeamfightHeroDamage', 'HighestKillStreak', 'Multikill', 'MinionKills', 'RegenGlobes',
+  'ProtectionGivenToAllies', 'OnFireTimeOnFire', 'EndOfMatchAwardMVPBoolean',
 ];
+
+// Map objective events: what to call them, and which field names the winning team.
+const OBJECTIVES: Record<string, [string, string]> = {
+  TributeCollected: ['Tribute', 'TeamID'],
+  RavenCurseActivated: ['Raven curse', 'TeamID'],
+  SkyTempleCaptured: ['Sky temple', 'TeamID'],
+  SoulEatersSpawned: ['Soul eaters', 'TeamID'],
+  'Infernal Shrine Captured': ['Infernal shrine', 'Winning Team'],
+  'Immortal Defeated': ['Immortal', 'Winning Team'],
+  DragonKnightActivated: ['Dragon Knight', 'TeamID'],
+  VolskayaCapturePointComplete: ['Protector', 'WinningTeam'],
+  'Altar Captured': ['Altar', 'Firing Team'],
+  GhostShipCaptured: ['Ghost ship', 'TeamID'],
+  WarheadJunctionNukeFired: ['Nuke fired', 'OwningTeam'],
+};
+
+// Teams are written as 1/2, or as fixed-point 1/2 (4096/8192).
+const teamIndex = (value: number) => (value >= 4096 ? value / 4096 : value) - 1;
 
 export function parseReplay(path: string): Game {
   const archive = openArchive(readFileSync(path));
@@ -38,6 +61,13 @@ export function parseReplay(path: string): Game {
   const byId = new Map<number, { player: Player; id: number }>();
   const levels: number[][] = [[], []];
   let firstBlood: number | null = null;
+  const camps: Camp[] = [];
+  const deaths: Death[] = [];
+  const forts: Fort[] = [];
+  const objectives: Objective[] = [];
+  const xp: XpSample[][] = [[], []];
+  const townTeam = new Map<number, number>();
+  let mapSize: [number, number] = [0, 0];
 
   const events = decoder(archive.read('replay.tracker.events'));
   let loop = 0;
@@ -52,6 +82,8 @@ export function parseReplay(path: string): Game {
       const name = text(event[0]);
       const strings = pairs(event[1]);
       const ints = pairs(event[2]);
+      const fixed = pairs(event[3]);
+      const time = seconds(loop);
       const who = byId.get(ints.PlayerID);
       if (name === 'PlayerInit') {
         // Computer players have no handle; they are listed in the same order as their ids.
@@ -63,6 +95,37 @@ export function parseReplay(path: string): Game {
         levels[who.player.team][ints.Level - 1] ??= seconds(loop);
       } else if (name === 'PlayerDeath' && who) {
         firstBlood ??= 1 - who.player.team;
+        deaths.push({
+          time, team: who.player.team, hero: who.player.hero, toon: who.player.toon,
+          x: Math.round(fixed.PositionX / 4096), y: Math.round(fixed.PositionY / 4096),
+        } as Death);
+      } else if (name === 'GameStart') {
+        mapSize = [fixed.MapSizeX / 4096, fixed.MapSizeY / 4096];
+      } else if (name === 'JungleCampCapture') {
+        camps.push({ time, team: teamIndex(fixed.TeamID), type: text(strings.CampType).replace(' Camp', '') });
+      } else if (name === 'TownStructureInit') {
+        townTeam.set(ints.TownID, teamIndex(ints.Team));
+      } else if (name === 'TownStructureDeath') {
+        const team = townTeam.get(ints.TownID);
+        if (team !== undefined) forts.push({ time, team, type: text(strings.UnitType).endsWith('L3') ? 'Keep' : 'Fort' });
+      } else if (name === 'PeriodicXPBreakdown' || name === 'EndOfGameXPBreakdown') {
+        // The last sample is written once per player, so keep one per team and time.
+        const team = name === 'EndOfGameXPBreakdown' ? who?.player.team : teamIndex(ints.Team);
+        const at = name === 'EndOfGameXPBreakdown' ? time : Math.round(fixed.GameTime / 4096);
+        if (team !== undefined && (xp[team].at(-1)?.time ?? -1) < at - 1) {
+          const amount = (key: string) => Math.round((fixed[key] ?? 0) / 4096);
+          xp[team].push({
+            time: at, minion: amount('MinionXP'), creep: amount('CreepXP'), structure: amount('StructureXP'),
+            hero: amount('HeroXP'), trickle: amount('TrickleXP'),
+          });
+        }
+      } else if (name === 'BraxisHoldoutMapEventComplete') {
+        const team = fixed.TeamOrderProgress >= fixed.TeamChaosProgress ? 0 : 1;
+        objectives.push({ time, team, name: 'Zerg wave' });
+      } else if (name in OBJECTIVES) {
+        const [label, field] = OBJECTIVES[name];
+        const team = teamIndex(ints[field] ?? fixed[field]);
+        if (team === 0 || team === 1) objectives.push({ time, team, name: label });
       } else if (name === 'EndOfGameTalentChoices' && who) {
         who.player.talents = Object.entries(strings)
           .filter(([key]) => key.startsWith('Tier '))
@@ -83,7 +146,17 @@ export function parseReplay(path: string): Game {
     }
   }
 
+  const teams = [0, 1].map((team) => {
+    const sum: Record<string, number> = {};
+    for (const p of players) {
+      if (p.team !== team) continue;
+      for (const [key, value] of Object.entries(p.stats)) sum[key] = (sum[key] ?? 0) + value;
+    }
+    return sum;
+  });
+
   return {
+    mapSize, teams, camps, deaths, forts, objectives, xp,
     date: Math.round(details[5] / 10000 - 11644473600000),
     map: text(details[1]),
     mode: gameMode(archive.read('replay.initData')),

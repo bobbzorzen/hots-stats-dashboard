@@ -19,18 +19,34 @@
   select.active { background: #2a2157; }
   button { cursor: pointer; }
   input { width: 70px; }
+  input.date { width: auto; }
+  input.active, button.active { background: #2a2157; border-color: var(--accent); }
+  #dates { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
   #controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
-  #tiles, #panels { display: grid; gap: 16px; margin-bottom: 16px; }
-  #tiles { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  #panels, .tiles { display: grid; gap: 16px; margin-bottom: 16px; }
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: 0; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+  #tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: none; color: var(--muted); padding: 10px 14px; }
+  #tabs button.active { color: #eef0f8; border-bottom-color: var(--accent); background: var(--surface); }
+  .chooser { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .chooser h2 { margin: 0 8px 0 0; }
+  .chooser button.active { background: #2a2157; border-color: var(--accent); }
+  .note { margin: -4px 0 10px; font-size: 12px; }
+  .chart { width: 100%; height: auto; }
+  .chart text { fill: var(--muted); font-size: 11px; }
+  .chart .grid { stroke: var(--line); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin-bottom: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--key); }
+  .heat { width: 100%; max-height: 420px; object-fit: contain;  background: #0b0e18; border-radius: 8px; }
   #panels { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 8px 24px #0006; min-width: 0; }
   .wide { grid-column: 1 / -1; }
-  #tiles .card { border-top: 3px solid var(--accent); }
-  .big { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
+  .tile { border-top: 3px solid var(--accent); }
+  .big { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
   .muted { color: var(--muted); }
   /* The reserved gutter keeps the scrollbar from covering the game counts. */
   .scroll { max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; padding-right: 8px; }
-  .bar { display: grid; grid-template-columns: minmax(0, 140px) 1fr 44px 44px; gap: 10px; align-items: center; padding: 3px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .bar { display: grid; grid-template-columns: minmax(0, 190px) 1fr 44px 44px; gap: 10px; align-items: center; padding: 3px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
   .bar.click { cursor: pointer; }
   .bar.click:hover { background: #262d4a; }
   .bar span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -54,7 +70,7 @@
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; }
   th, td { padding: 4px 10px; text-align: right; border-bottom: 1px solid var(--line); }
   th:first-child, td:first-child { text-align: left; }
-  th { position: sticky; top: 0; background: var(--surface); font-size: 12px; color: var(--muted); }
+  th { cursor: pointer; position: sticky; top: 0; background: var(--surface); font-size: 12px; color: var(--muted); }
   .wide .scroll { overflow: auto; }
   .axis { display: flex; justify-content: space-between; font-size: 12px; margin-top: 6px; }
 </style>
@@ -63,7 +79,8 @@
 <main>
 <h1>Heroes of the Storm stats</h1>
 <div id="controls"></div>
-<div id="tiles"></div>
+<div id="dates"></div>
+<nav id="tabs"></nav>
 <div id="panels">Loading…</div>
 </main>
 <script type="module" src="/app.ts"></script>

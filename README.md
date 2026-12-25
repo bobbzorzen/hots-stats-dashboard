@@ -1,7 +1,8 @@
 # hots-stats
 
 A local dashboard for your Heroes of the Storm replays: win rates by hero, map and mode,
-matchups, teammates, early and late game, and talents. Nothing leaves your computer.
+matchups, teammates, XP and tempo,
+camps and bosses, objectives, structures, death heatmaps, records and talents. Nothing leaves your computer.
 
 ## Windows
 
