@@ -1,11 +1,13 @@
 // Turns one replay file into a plain game record.
 import { readFileSync } from 'node:fs';
 import { openArchive } from './mpq.ts';
+import { abilityOrders } from './abilities.ts';
+import { roleOf } from '../public/roles.ts';
 import { decoder, gameMode, type Value } from './decode.ts';
-import type { Camp, Death, Fort, Game, Objective, Player, XpSample } from '../public/types.ts';
+import type { Camp, Death, Fort, Game, Healer, Objective, Player, XpSample } from '../public/types.ts';
 
 // Bump when the record shape changes: the next run then re-reads every replay.
-export const PARSER_VERSION = 5;
+export const PARSER_VERSION = 6;
 
 type Struct = { [tag: number]: any };
 
@@ -17,6 +19,7 @@ const STATS = [
   'VengeancesPerformed', 'OutnumberedDeaths', 'TeamfightHealingDone', 'TeamfightDamageTaken',
   'TeamfightHeroDamage', 'HighestKillStreak', 'Multikill', 'MinionKills', 'RegenGlobes',
   'ProtectionGivenToAllies', 'OnFireTimeOnFire', 'EndOfMatchAwardMVPBoolean',
+  'EndOfMatchAwardMostHealingBoolean', 'EndOfMatchAwardClutchHealerBoolean', 'EndOfMatchAwardMostProtectionBoolean',
 ];
 
 // Map objective events: what to call them, and which field names the winning team.
@@ -68,6 +71,10 @@ export function parseReplay(path: string): Game {
   const globes: number[][] = [[], []];
   const xp: XpSample[][] = [[], []];
   const townTeam = new Map<number, number>();
+  const users = new Map<number, number>(); // user id of the input log -> player id
+  const potions = [{ thrown: 0, quick: 0 }, { thrown: 0, quick: 0 }];
+  const potionUnits = new Map<string, { team: number; loop: number }>();
+  let globesSpawned = 0;
   let mapSize: [number, number] = [0, 0];
 
   const events = decoder(archive.read('replay.tracker.events'));
@@ -77,7 +84,20 @@ export function parseReplay(path: string): Game {
     const type = events.value() as number;
     const event = events.value() as Struct;
 
-    if (type === 10) { // stat event
+    if (type === 9) { // player setup
+      if (event[2] !== null) users.set(event[2], event[0]);
+    } else if (type === 1) { // unit born
+      const unit = text(event[2]);
+      if (unit.startsWith('RegenGlobe')) globesSpawned++;
+      const team = event[3] <= 5 ? 0 : event[3] <= 10 ? 1 : event[3] - 11;
+      if (unit.startsWith('Deckard') && unit.endsWith('Potion') && (team === 0 || team === 1)) {
+        potions[team].thrown++;
+        potionUnits.set(`${event[0]}/${event[1]}`, { team, loop });
+      }
+    } else if (type === 2) { // unit died
+      const potion = potionUnits.get(`${event[0]}/${event[1]}`);
+      if (potion && loop - potion.loop < 152) potions[potion.team].quick++; // under 9.5 seconds
+    } else if (type === 10) { // stat event
       const pairs = (list: Struct[] | null): Record<string, any> =>
         Object.fromEntries((list ?? []).map((e) => [text(e[0][0]), e[1]]));
       const name = text(event[0]);
@@ -99,6 +119,7 @@ export function parseReplay(path: string): Game {
         deaths.push({
           time, team: who.player.team, hero: who.player.hero, toon: who.player.toon,
           x: Math.round(fixed.PositionX / 4096), y: Math.round(fixed.PositionY / 4096),
+          healer: roleOf(who.player.hero) === 'Healer',
         } as Death);
       } else if (name === 'RegenGlobePickedUp' && who) {
         const minute = Math.max(0, Math.floor(time / 60));
@@ -161,7 +182,35 @@ export function parseReplay(path: string): Game {
     return sum;
   });
 
+  // Healers' ability orders per minute. Orders used by three or more players
+  // (mount, hearth, attack and so on) are not hero abilities.
+  const healers = new Map<number, Healer>(); // by user id
+  for (const [user, playerId] of users) {
+    const player = byId.get(playerId)?.player;
+    if (!player || roleOf(player.hero) !== 'Healer') continue;
+    healers.set(user, { team: player.team, hero: player.hero, toon: player.toon, healing: player.stats.Healing ?? 0, casts: [] });
+  }
+  try {
+    const orders = abilityOrders(archive.read('replay.game.events'));
+    const owners = new Map<number, Set<number>>();
+    for (const o of orders) owners.set(o.ability, (owners.get(o.ability) ?? new Set()).add(o.user));
+    const last = new Map<string, number>();
+    for (const o of orders) {
+      const healer = healers.get(o.user);
+      if (!healer || owners.get(o.ability)!.size > 2 || o.loop < startLoop) continue;
+      const key = `${o.user}/${o.ability}`;
+      if (o.loop - (last.get(key) ?? -16) < 16) continue; // repeated presses within a second
+      last.set(key, o.loop);
+      const minute = Math.floor((o.loop - startLoop) / 16 / 60);
+      while (healer.casts.length <= minute) healer.casts.push(0);
+      healer.casts[minute]++;
+    }
+  } catch {
+    // A game version whose input log differs: everything else is still usable.
+  }
+
   return {
+    healers: [...healers.values()], potions, globesSpawned,
     mapSize, teams, camps, deaths, forts, objectives, xp, globes,
     date: Math.round(details[5] / 10000 - 11644473600000),
     map: text(details[1]),

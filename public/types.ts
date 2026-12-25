@@ -24,15 +24,21 @@ export interface Game {
   forts: Fort[];
   objectives: Objective[];
   globes: number[][]; // per team: regen globes picked up in each minute
+  globesSpawned: number; // both teams' regen globes that appeared
+  potions: { thrown: number; quick: number }[]; // per team: Deckard potions; quick = gone in under 9.5 s
+  healers: Healer[];
   xp: XpSample[][]; // per team, in time order
 }
 
 // Times are seconds on the in-game clock; teams are 0 or 1.
 export interface Camp { time: number; team: number; type: string }
-export interface Death { time: number; team: number; x: number; y: number; mine?: boolean; hero?: string }
+export interface Death { time: number; team: number; x: number; y: number; healer: boolean; mine?: boolean; hero?: string }
 export interface Fort { time: number; team: number; type: 'Fort' | 'Keep' } // team that lost it
 export interface Objective { time: number; team: number; name: string }
 export interface XpSample { time: number; minion: number; creep: number; structure: number; hero: number; trickle: number }
+
+// casts: hero ability orders in each minute
+export interface Healer { team: number; hero: string; toon: string; healing: number; casts: number[] }
 
 // A game seen from one of your accounts.
 export interface MyGame extends Game {

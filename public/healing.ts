@@ -1,6 +1,7 @@
 // Healing and sustain. Replays only give healing as a total for the whole game,
 // so anything about timing comes from globe pickups, deaths and game length.
 import { xpAt } from './analysis.ts';
+import { fights, healingByMinute } from './inferred.ts';
 import { countRole } from './extras.ts';
 import { roleOf } from './roles.ts';
 import { group, winRate, type Bucket, type Row } from './stats.ts';
@@ -117,6 +118,28 @@ function globesByMap(rows: Row[], minGames: number): string[][] {
   });
 }
 
+// "AnaBioticGrenadeAntiHealer" -> "Biotic Grenade Anti Healer"
+function talentName(hero: string, id: string): string {
+  const prefix = hero.replace(/[^A-Za-z]/g, '');
+  const rest = id.startsWith(prefix) && id.length > prefix.length ? id.slice(prefix.length) : id;
+  return rest.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+}
+
+function talents(rows: Row[], minGames: number): string[][] {
+  const picks = rows.flatMap((r) => r.me.talents.map((talent, tier) => ({ key: `${r.me.hero}|${tier + 1}|${talent}`, won: r.me.won })));
+  const found = new Map<string, [number, number]>();
+  for (const p of picks) {
+    const t = found.get(p.key) ?? [0, 0];
+    found.set(p.key, [t[0] + 1, t[1] + (p.won ? 1 : 0)]);
+  }
+  return [...found].filter(([, [games]]) => games >= minGames)
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(([key, [games, wins]]) => {
+      const [hero, tier, id] = key.split('|');
+      return [hero, tier, talentName(hero, id), String(games), percent(wins / games)];
+    });
+}
+
 function records(rows: Row[]): string[][] {
   const best = (name: string, value: (r: Row) => number) => {
     let top: Row | undefined;
@@ -157,8 +180,8 @@ export function healing(v: View): HTMLElement[] {
   const minuteLabels = MINUTES.map((m) => `${m + 1}m`);
   const lengthLabels = LENGTHS.map(([label]) => label);
 
-  const note = card('What replays can tell about healing', true,
-    'Healing is only recorded as a total for each game, so there is no healing-by-minute chart. Globe pickups and deaths are timed, and short and long games can be compared.');
+  const note = card('How sure is this?', true,
+    'Recorded: everything not marked otherwise comes straight from the replay. Worked out: “(worked out)” applies a rule of ours to recorded times, such as what counts as one fight. Estimate: “(estimate)” or “(inferred)” is a guess the replay cannot confirm.');
   if (!rows.some((r) => team(r, 'Healing'))) note.append(el('div', 'muted', 'No healing in these games.'));
 
   return [
@@ -214,6 +237,26 @@ export function healing(v: View): HTMLElement[] {
     table('Your healing per healer hero', ['Hero', 'Games', 'Win', 'Healing/min', 'In wins', 'In losses', 'Teamfight healing', 'Clutch heals', 'Deaths'], ownHealing(rows, min)),
     table('Healers on your team (not you)', ['Hero', 'Games', 'Your win rate', 'Healing per game', 'Healing/min'], healerHeroes(rows, (r) => r.allies, min)),
     table('Healers you played against', ['Hero', 'Games', 'Your win rate', 'Healing per game', 'Healing/min'], healerHeroes(rows, (r) => r.enemies, min)),
+    card('Healer deaths', true, 'A fight here means three or more deaths, each within 15 seconds of the one before.'),
+    ...fights(rows, min),
+    card('Healing over time', true, 'Replays never say when healing happened. The estimate takes each healer’s end total and spreads it over the minutes they used hero abilities, weighted up by team level. Damage abilities count too, and passive healing, misses, overhealing and talents are not seen.'),
+    ...healingByMinute(rows, min),
+    card('Potions, globes and talents', true, 'A potion that vanishes in under 9.5 seconds was most likely drunk; the replay does not say why it vanished. Talent lists include talents that have nothing to do with healing.'),
+    bar('Share of all regen globes your team picked up', (r) => {
+      if (!r.game.globesSpawned) return null;
+      const share = team(r, 'RegenGlobes') / r.game.globesSpawned;
+      return share < 0.35 ? '1. under 35%' : share < 0.45 ? '2. 35-45%' : share < 0.55 ? '3. 45-55%' : '4. 55% or more';
+    }),
+    bar('Deckard potions drunk quickly (inferred)', (r) => {
+      const p = r.game.potions[r.me.team];
+      if (p.thrown < 5) return null;
+      const share = p.quick / p.thrown;
+      return share < 0.4 ? '1. under 40%' : share < 0.6 ? '2. 40-60%' : '3. over 60%';
+    }, 'Your team’s potions, in games with at least five.'),
+    bar('Your end-of-game healing awards', (r) => r.me.stats.EndOfMatchAwardMostHealingBoolean ? 'Most healing'
+      : r.me.stats.EndOfMatchAwardClutchHealerBoolean ? 'Clutch healer'
+      : r.me.stats.EndOfMatchAwardMostProtectionBoolean ? 'Most protection' : null),
+    table('Your talents on healer heroes', ['Hero', 'Tier', 'Talent', 'Games', 'Win'], talents(onHealer, min)),
     table('Healing records', ['Record', 'Value', 'Your hero', 'Map', 'Mode', 'Date'], records(rows)),
   ];
 }

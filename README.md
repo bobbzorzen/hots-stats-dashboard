@@ -51,3 +51,9 @@ Results go to `data/stats.db`; the log is `data/parse.log`.
     npm install
     npm test
     npm run typecheck
+
+## Facts and estimates
+
+Replays record healing only as a total per game. Charts marked "(worked out)" group recorded times by a rule, and those marked "(estimate)" or "(inferred)" are guesses the replay cannot confirm.
+
+Reading ability use relies on type tables from Blizzard's heroprotocol; see THIRD-PARTY-LICENSES.txt.
